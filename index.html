@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>個人財務記帳本</title>
+    <!-- 引入 Chart.js 用於繪製圓餅圖 -->
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        :root {
+            --bg-color: #f1f5f9;
+            --card-bg: #ffffff;
+            --text-color: #1e293b;
+            --primary: #3b82f6;
+            --income: #10b981;
+            --expense: #ef4444;
+            --balance: #8b5cf6;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 12px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin: 10px 0 20px 0;
+        }
+
+        header h1 {
+            font-size: 24px;
+            margin: 0;
+            color: #0f172a;
+        }
+
+        /* 核心剩餘金額看板 */
+        .balance-hero {
+            background: linear-gradient(135deg, #6366f1, #3b82f6);
+            color: white;
+            padding: 25px 20px;
+            border-radius: 16px;
+            text-align: center;
+            box-shadow: 0 10px 15px -3px rgba(59, 130, 246, 0.3);
+            margin-bottom: 16px;
+        }
+        .balance-hero h3 { margin: 0 0 8px 0; font-size: 14px; opacity: 0.9; letter-spacing: 1px; }
+        .balance-hero p { margin: 0; font-size: 36px; font-weight: 800; }
+
+        /* 收入與支出看板 */
+        .dashboard-mini {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .card-mini {
+            background: var(--card-bg);
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+            text-align: center;
+        }
+        .card-mini h4 { margin: 0 0 6px 0; font-size: 13px; color: #64748b; }
+        .card-mini p { margin: 0; font-size: 20px; font-weight: 700; }
+        .card-mini.inc p { color: var(--income); }
+        .card-mini.exp p { color: var(--expense); }
+
+        /* 主要區塊佈局 */
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
+
+        .section-box {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+        }
+
+        h2 { 
+            margin-top: 0; 
+            margin-bottom: 16px; 
+            font-size: 18px; 
+            font-weight: 700;
+            color: #0f172a;
+            border-left: 4px solid var(--primary);
+            padding-left: 10px;
+        }
+
+        /* 表單優化（適合手機點擊） */
+        .form-group {
+            margin-bottom: 14px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 12px;
+            box-sizing: border-box;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 16px; /* 防止 iOS 自動放大 */
+            background-color: #f8fafc;
+            color: var(--text-color);
+        }
+
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: var(--primary);
+            background-color: #fff;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            margin-top: 10px;
+        }
+        button:active { opacity: 0.8; }
+
+        /* 圖表容器 */
+        .chart-container {
+            margin: 10px 0 25px 0;
+            position: relative;
+            height: 220px;
+        }
+
+        /* 歷史紀錄列表 */
+        .history-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            max-height: 280px;
+            overflow-y: auto;
+        }
+
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 8px;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 14px;
+        }
+
+        .history-item .info { display: flex; flex-direction: column; gap: 2px; }
+        .history-item .info .date { color: #94a3b8; font-size: 11px; }
+        .history-item .amt { font-weight: 700; font-size: 15px; }
+        .history-item.inc .amt { color: var(--income); }
+        .history-item.exp .amt { color: var(--expense); }
+
+        .delete-btn {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            cursor: pointer;
+            font-size: 18px;
+            padding: 0 8px;
+            width: auto;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>每月財務記帳本</h1>
+    </header>
+
+    <!-- 核心功能：每月剩餘金額 -->
+    <div class="balance-hero">
+        <h3>本月剩餘金額</h3>
+        <p id="total-balance">$0</p>
+    </div>
+
+    <!-- 收入與支出小看板 -->
+    <div class="dashboard-mini">
+        <div class="card-mini inc">
+            <h4>總收入 (+)</h4>
+            <p id="total-income">$0</p>
+        </div>
+        <div class="card-mini exp">
+            <h4>總支出 (-)</h4>
+            <p id="total-expense">$0</p>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <!-- 區塊一：新增紀錄表單 -->
+        <div class="section-box">
+            <h2>新增收支</h2>
+            <form id="finance-form">
+                <div class="form-group">
+                    <label>收支類型</label>
+                    <select id="type" onchange="updateCategories()">
+                        <option value="expense">支出</option>
+                        <option value="income">收入</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>功能分類</label>
+                    <select id="category"></select>
+                </div>
+                <div class="form-group">
+                    <label>金額</label>
+                    <input type="number" id="amount" required min="1" inputmode="numeric" placeholder="請輸入數字">
+                </div>
+                <div class="form-group">
+                    <label>備註說明</label>
+                    <input type="text" id="description" placeholder="例如：5月份房租、台積電定額">
+                </div>
+                <button type="submit">確認儲存</button>
+            </form>
+        </div>
+
+        <!-- 區塊二：統計分析圖表與歷史明細 -->
+        <div class="section-box">
+            <h2>五大支出比例</h2>
+            <div class="chart-container">
+                <canvas id="financeChart"></canvas>
+            </div>
+            
+            <h2>歷史明細</h2>
+            <ul id="history-list" class="history-list"></ul>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 嚴格綁定使用者的五大分類
+    const categories = {
+        expense: ['母親孝親費', '生活費', '保險費', '房租費', '定期定額投資'],
+        income: ['常規薪資', '獎金/副業', '投資回報', '其他收入']
+    };
+
+    let records = JSON.parse(localStorage.getItem('my_monthly_finance')) || [];
+    let myChart = null;
+
+    function updateCategories() {
+        const type = document.getElementById('type').value;
+        const categorySelect = document.getElementById('category');
+        categorySelect.innerHTML = '';
+        categories[type].forEach(cat => {
+            const opt = document.createElement('option');
+            opt.value = cat;
+            opt.innerText = cat;
+            categorySelect.appendChild(opt);
+        });
+    }
+
+    function init() {
+        updateCategories();
+        updateUI();
+    }
+
+    function updateUI() {
+        let incSum = 0;
+        let expSum = 0;
+        const listElement = document.getElementById('history-list');
+        listElement.innerHTML = '';
+
+        // 初始化五大支出的統計物件
+        const expenseStats = {};
+        categories.expense.forEach(c => expenseStats[c] = 0);
+
+        records.forEach((rec, index) => {
+            if(rec.type === 'income') {
+                incSum += rec.amount;
+            } else {
+                expSum += rec.amount;
+                if (expenseStats[rec.category] !== undefined) {
+                    expenseStats[rec.category] += rec.amount;
+                }
+            }
+
+            const li = document.createElement('li');
+            li.className = `history-item ${rec.type === 'income' ? 'inc' : 'exp'}`;
+            li.innerHTML = `
+                <div class="info">
+                    <span><strong>[${rec.category}]</strong> ${rec.description || rec.category}</span>
+                    <span class="date">${rec.date}</span>
+                </div>
+                <div style="display: flex; align-items: center;">
+                    <span class="amt">${rec.type === 'income' ? '+' : '-'}$${rec.amount.toLocaleString()}</span>
+                    <button class="delete-btn" onclick="deleteRecord(${index})">×</button>
+                </div>
+            `;
+            listElement.appendChild(li);
+        });
+
+        // 計算每月剩餘金額
+        const remainingBalance = incSum - expSum;
+
+        // 刷新介面文字
+        document.getElementById('total-income').innerText = `$${incSum.toLocaleString()}`;
+        document.getElementById('total-expense').innerText = `$${expSum.toLocaleString()}`;
+        document.getElementById('total-balance').innerText = `$${remainingBalance.toLocaleString()}`;
+
+        // 更新 Chart.js 圓餅圖
+        updateChart(expenseStats);
+        
+        // 儲存至本地
+        localStorage.setItem('my_monthly_finance', JSON.stringify(records));
+    }
+
+    document.getElementById('finance-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const type = document.getElementById('type').value;
+        const category = document.getElementById('category').value;
+        const amount = parseInt(document.getElementById('amount').value);
+        const description = document.getElementById('description').value.trim();
+        
+        const now = new Date();
+        const dateStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+
+        records.unshift({ type, category, amount, description, date: dateStr });
+        
+        updateUI();
+
+        document.getElementById('amount').value = '';
+        document.getElementById('description').value = '';
+    });
+
+    function deleteRecord(index) {
+        if(confirm('確定要刪除此筆記帳嗎？')) {
+            records.splice(index, 1);
+            updateUI();
+        }
+    }
+
+    function updateChart(stats) {
+        const ctx = document.getElementById('financeChart').getContext('2d');
+        const labels = Object.keys(stats);
+        const data = Object.values(stats);
+        const hasData = data.some(v => v > 0);
+
+        if(!hasData) {
+            if(myChart) myChart.destroy();
+            ctx.clearRect(0, 0, 200, 200);
+            return;
+        }
+
+        if (myChart) {
+            myChart.data.labels = labels;
+            myChart.data.datasets[0].data = data;
+            myChart.update();
+        } else {
+            myChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: data,
+                        // 五個種類給予質感的漸層色系調配
+                        backgroundColor: ['#f43f5e', '#3b82f6', '#eab308', '#a855f7', '#10b981']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { 
+                            position: 'bottom',
+                            labels: { boxWidth: 12, font: { size: 12 } }
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    init();
+</script>
+
+</body>
+</html>
